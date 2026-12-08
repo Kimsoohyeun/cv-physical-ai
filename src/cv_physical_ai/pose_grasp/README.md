@@ -7,10 +7,37 @@
 | 주차 | 내용 | 상태 |
 | --- | --- | --- |
 | 1 | 장면(책상 + Franka + YCB 6종, 시드 배치) + RGB-D·마스크·정답 포즈 저장 | 완료 (테스트 8개 통과) |
-| 2 | ICP 기준선 + 포즈 오차 지표(회전·이동·ADD-S) | 예정 |
+| 2 | ICP 기준선 + 포즈 오차 지표(회전·중심·ADD/ADD-S) | 완료 (테스트 16개, 300건 × 노이즈 3조건) |
 | 3 | FoundationPose | 예정 |
 | 4 | 파지 포즈 + 100회 잡기 실험 | 예정 |
 | 5 | 정리·영상 | 예정 |
+
+![시드 0 장면](../../../docs/images/project_a/week1_scene_seed0.png)
+
+## 2주차 결과: ICP 기준선 (정답 마스크 사용)
+![depth와 마스크](../../../docs/images/project_a/week2_depth_mask.png)
+![ICP 전후](../../../docs/images/project_a/week2_icp_topdown.png)
+
+방법: 마스크 픽셀의 depth를 K로 역투영 → 5 mm 다운샘플·이상점 제거 → "물체가 책상 위에 서 있다"고 보고
+yaw 12개(30도 간격)로 시작하는 점-점 ICP(직접 구현, Kabsch SVD) → inlier 비율이 가장 높은 결과 선택.
+100장면 × 물체 3개 = 300건, depth 노이즈 σ 0 / 2 / 5 mm. 추정 1건 평균 0.49 s (CPU).
+
+| 노이즈 σ | ADD-S 통과율 (지름 10%) | ADD-S 중앙값 | 회전 오차 중앙값 | 회전 오차 10도 초과 | 중심 오차 중앙값 |
+| --- | --- | --- | --- | --- | --- |
+| 0 mm | 98% | 1.1 mm | 1.1° | 26% | 0.6 mm |
+| 2 mm | 98% | 1.3 mm | 1.2° | 28% | 0.7 mm |
+| 5 mm | 99% | 1.8 mm | 2.7° | 38% | 1.4 mm |
+
+물체별 표: [`results/project_a/icp_summary.md`](../../../results/project_a/icp_summary.md), 건별 기록: `icp_eval.jsonl`.
+
+읽는 법
+- **ADD-S 통과율은 높지만 회전 오차 10도 초과가 26~38%다.** 캔(토마토 41~61%)과 머스터드는 겉모양이 거의
+  대칭이라 축 회전이나 앞뒤 뒤집힘을 depth만으로 구분하기 어렵다. ADD-S는 이것을 벌점 없이 넘긴다.
+  잡기에서는 캔은 괜찮지만, 손잡이·라벨 방향이 중요한 물체에서는 문제가 된다 → 4주차에 "포즈 오차 vs 잡기 성공"으로 확인.
+- **실패 15건(5%)은 두 종류다.** (1) 크래커 상자가 넘어져 누운 장면(시드 2, 11, 29): "서 있다" 가정으로 만든 초기값이 맞지 않아
+  inlier 0.8 근처에서 멈춘다. (2) 많이 가려진 물체(시드 27 설탕 상자 602 px, 시드 46 햄 캔): 보이는 면이 작아 다른 자세와 구분이 안 된다.
+- 노이즈 5 mm에서도 중심 위치는 1.4 mm로 버틴다. 다운샘플(5 mm 칸 평균)이 노이즈를 평균내기 때문이다.
+- 이 숫자는 정답 마스크를 쓴 상한선이다. 실제로는 마스크도 추정해야 한다 (SAM 2, 이후).
 
 ## 노트북에서 돌리기 (Ubuntu / WSL, GPU 불필요)
 ```bash
@@ -19,6 +46,8 @@ git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie ext/mujo
 python scripts/download_ycb.py                       # data/ycb, 약 60 MB
 MUJOCO_GL=egl python -m pytest tests -q             # 좌표 규칙 검사
 MUJOCO_GL=egl python scripts/generate_pose_dataset.py --seeds 0 100 --out data/pose_scenes
+MUJOCO_GL=egl python scripts/eval_icp.py --seeds 0 100 --noise-mm 0 2 5   # CPU 약 8분
+MUJOCO_GL=egl python scripts/make_figures_project_a.py                    # docs/images/project_a/
 ```
 `MUJOCO_GL=egl`이 안 되면 `glfw`(화면 있는 PC)로 바꾼다. 100장면은 CPU 렌더링으로 약 20초.
 
