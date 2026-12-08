@@ -1,0 +1,21 @@
+# 프로젝트 A 장면 설정. 길이 m, 각도 deg.
+menagerie_panda_dir: ext/mujoco_menagerie/franka_emika_panda   # 저장소 루트 기준 또는 절대 경로
+ycb_root: data/ycb
+objects: [003_cracker_box, 004_sugar_box, 005_tomato_soup_can, 006_mustard_bottle, 010_potted_meat_can, 025_mug]
+objects_per_scene: 3
+
+# 물체를 놓는 책상 위 영역 (로봇 바닥 기준)
+place_x: [0.40, 0.68]
+place_y: [-0.22, 0.22]
+min_center_dist: 0.13      # 물체 중심끼리 최소 거리
+drop_height: 0.02          # 바닥에서 띄워 놓고 떨어뜨리는 높이
+settle_time: 1.5           # 물리로 자리 잡는 시간 [s]
+
+# 고정 카메라: Orbbec Astra S와 비슷하게 640x480, 수직 화각 49.5도
+camera:
+  pos: [1.15, 0.0, 0.70]
+  target: [0.54, 0.0, 0.0]
+  width: 640
+  height: 480
+  fovy_deg: 49.5
+  znear: 0.05

@@ -12,6 +12,10 @@ dependencies = [
     "numpy",
     "opencv-python",
     "matplotlib",
+    "mujoco>=3.2",
+    "scipy",
+    "pyyaml",
+    "pillow",
 ]
 
 [project.optional-dependencies]
