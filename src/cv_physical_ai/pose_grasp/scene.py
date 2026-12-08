@@ -36,7 +36,7 @@ class SceneConfig:
     @classmethod
     def from_yaml(cls, path: Path, root: Path | None = None) -> SceneConfig:
         path = Path(path)
-        root = Path(root) if root else path.parent.parent
+        root = (Path(root) if root else path.parent.parent).resolve()
         raw = yaml.safe_load(path.read_text(encoding="utf-8"))
         for key in ("menagerie_panda_dir", "ycb_root"):
             p = Path(raw[key])
