@@ -8,7 +8,7 @@
 | --- | --- | --- |
 | 1 | 장면(책상 + Franka + YCB 6종, 시드 배치) + RGB-D·마스크·정답 포즈 저장 | 완료 (테스트 8개 통과) |
 | 2 | ICP 기준선 + 포즈 오차 지표(회전·중심·ADD/ADD-S) | 완료 (테스트 16개, 300건 × 노이즈 3조건) |
-| 3 | FoundationPose | 예정 |
+| 3 | FoundationPose (같은 장면·같은 채점) | 코드·절차서 준비, 노트북 실행 대기 ([절차서](../../../docs/project_a/foundationpose_laptop.md)) |
 | 4 | 파지 포즈 + 100회 잡기 실험 | 예정 |
 | 5 | 정리·영상 | 예정 |
 
@@ -38,6 +38,14 @@ yaw 12개(30도 간격)로 시작하는 점-점 ICP(직접 구현, Kabsch SVD) �
   inlier 0.8 근처에서 멈춘다. (2) 많이 가려진 물체(시드 27 설탕 상자 602 px, 시드 46 햄 캔): 보이는 면이 작아 다른 자세와 구분이 안 된다.
 - 노이즈 5 mm에서도 중심 위치는 1.4 mm로 버틴다. 다운샘플(5 mm 칸 평균)이 노이즈를 평균내기 때문이다.
 - 이 숫자는 정답 마스크를 쓴 상한선이다. 실제로는 마스크도 추정해야 한다 (SAM 2, 이후).
+
+## 3주차: FoundationPose
+![FoundationPose 3단계](../../../docs/images/project_a/week3_foundationpose_idea.png)
+
+같은 RGB-D·마스크·CAD를 주고 (1) 모든 방향 가설 수백 개 → (2) 렌더링해서 입력과 비교하며 신경망으로 다듬기
+→ (3) 점수로 하나 선택. ICP와 다르게 RGB 무늬를 보고, "서 있다" 가정이 없다.
+GPU가 필요해서 노트북 Docker 컨테이너에서 `scripts/eval_foundationpose.py`로 돌린다.
+두 방법은 저장된 같은 장면 파일과 같은 시드의 depth 노이즈를 쓰고, `evaluation.py`의 같은 함수로 채점한다.
 
 ## 노트북에서 돌리기 (Ubuntu / WSL, GPU 불필요)
 ```bash

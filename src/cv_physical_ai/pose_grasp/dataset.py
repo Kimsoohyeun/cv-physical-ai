@@ -10,11 +10,13 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import numpy as np
 from PIL import Image
 
-from .render import Frame
+if TYPE_CHECKING:  # 실제 import는 하지 않는다: FoundationPose 컨테이너(MuJoCo 없음)에서도 load_frame을 쓰기 위해
+    from .render import Frame
 
 DEPTH_SCALE_MM = 0.1
 
