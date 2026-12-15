@@ -64,6 +64,7 @@ def main():
                     **score(models[name], diam[name], o["T_cam_obj"], res.T_cam_obj),
                     "icp_inlier_ratio": res.inlier_ratio, "icp_rmse_mm": res.rmse * 1000,
                     "time_s": elapsed,
+                    "T_est": res.T_cam_obj.tolist(),  # 그림(겹쳐 그리기)용
                 })
         print(f"seed {seed} 완료 ({time.time() - t0:.0f} s)", flush=True)
 

@@ -121,6 +121,7 @@ def main():
                         **score(models[name], diam[name], o["T_cam_obj"], np.asarray(T_est)),
                         "time_s": elapsed,
                         "gpu_peak_mb": torch.cuda.max_memory_allocated() / 2**20,
+                        "T_est": np.asarray(T_est).tolist(),  # 그림(겹쳐 그리기)용
                     }
                     f.write(json.dumps(row, ensure_ascii=False) + "\n")
                     f.flush()  # 끊겨도 여기까지는 남는다
