@@ -66,6 +66,9 @@ def main():
     ap.add_argument("--out", type=Path, default=ROOT / "results" / "project_a")
     ap.add_argument("--summary-only", action="store_true")
     args = ap.parse_args()
+    # 아래에서 FoundationPose 폴더로 chdir 하므로, 상대 경로는 그 전에 절대 경로로 바꿔 둔다
+    for key in ("scenes", "ycb_root", "out"):
+        setattr(args, key, getattr(args, key).resolve())
     args.out.mkdir(parents=True, exist_ok=True)
     out_jsonl = args.out / "foundationpose_eval.jsonl"
     rows, done = load_done(out_jsonl)
