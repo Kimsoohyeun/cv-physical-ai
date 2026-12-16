@@ -14,6 +14,24 @@ def rotation_error_deg(T_gt: np.ndarray, T_est: np.ndarray) -> float:
     return float(np.degrees(np.arccos(c)))
 
 
+# 축 대칭 물체: 이 축을 중심으로 돌려도 모양이 같다 (YCB 메시 좌표계 기준, PCA로 확인한 긴 축).
+SYMMETRY_AXIS = {"005_tomato_soup_can": np.array([0.0, 0.0, 1.0])}
+
+
+def rotation_error_sym_deg(name: str, T_gt: np.ndarray, T_est: np.ndarray) -> float:
+    """대칭을 고려한 회전 오차 [deg].
+
+    축 대칭 물체(캔)는 축 둘레 회전을 틀려도 겉모양·잡는 법이 같으므로, 대칭 축 방향이
+    얼마나 어긋났는지만 잰다. 대칭 축이 없는 물체는 rotation_error_deg와 같다.
+    (캔 위아래 뒤집힘(180도)은 라벨·뚜껑이 달라 오차로 친다.)
+    """
+    axis = SYMMETRY_AXIS.get(name)
+    if axis is None:
+        return rotation_error_deg(T_gt, T_est)
+    a, b = T_gt[:3, :3] @ axis, T_est[:3, :3] @ axis
+    return float(np.degrees(np.arccos(np.clip(a @ b, -1.0, 1.0))))
+
+
 def translation_error_mm(T_gt: np.ndarray, T_est: np.ndarray) -> float:
     return float(np.linalg.norm(T_gt[:3, 3] - T_est[:3, 3]) * 1000)
 

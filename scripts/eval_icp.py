@@ -2,31 +2,27 @@
 
 사용 (저장소 루트):
   MUJOCO_GL=egl python scripts/eval_icp.py --seeds 0 100 --noise-mm 0 2 5
+  python scripts/eval_icp.py --scenes data/pose_scenes --seeds 0 100   # 저장된 장면으로 (FoundationPose와 같은 입력)
+  python scripts/eval_icp.py --summary-only        # 기존 jsonl로 표만 다시
 결과: results/project_a/icp_eval.jsonl (추정 1건 = 1줄), results/project_a/icp_summary.md
 """
 import argparse
 import json
 import time
-from collections import defaultdict
 from pathlib import Path
 
-import numpy as np
-
-from cv_physical_ai.pose_grasp import icp, metrics, ycb
+from cv_physical_ai.pose_grasp import icp
 from cv_physical_ai.pose_grasp import pointcloud as pc
-from cv_physical_ai.pose_grasp.render import RGBDRenderer, backproject
-from cv_physical_ai.pose_grasp.scene import PoseGraspScene, SceneConfig
+from cv_physical_ai.pose_grasp.evaluation import (
+    add_depth_noise,
+    load_metric_models,
+    score,
+    summarize,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
-VOXEL = 0.005        # 관측 다운샘플 5 mm
-MODEL_POINTS = 3000  # 모델 표면 샘플 수
-
-
-def add_depth_noise(depth: np.ndarray, sigma_mm: float, rng: np.random.Generator) -> np.ndarray:
-    """깊이마다 가우시안 노이즈 σ [mm]. 실제 센서는 거리에 따라 커지지만 1차로는 고정 σ."""
-    if sigma_mm <= 0:
-        return depth
-    return depth + rng.normal(0, sigma_mm / 1000, depth.shape).astype(np.float32)
+VOXEL = 0.005  # 관측 다운샘플 5 mm
+TITLE = "ICP 기준선 결과 (정답 마스크, 5 mm 다운샘플)"
 
 
 def main():
@@ -35,75 +31,77 @@ def main():
     ap.add_argument("--seeds", type=int, nargs=2, default=[0, 100], metavar=("START", "STOP"))
     ap.add_argument("--noise-mm", type=float, nargs="+", default=[0.0, 2.0, 5.0])
     ap.add_argument("--out", type=Path, default=ROOT / "results" / "project_a")
+    ap.add_argument("--scenes", type=Path, default=None,
+                    help="저장된 장면 폴더(generate_pose_dataset.py 결과). 주면 렌더링 대신 이 파일을 읽는다")
     ap.add_argument("--summary-only", action="store_true", help="평가 없이 기존 jsonl로 표만 다시 만든다")
     args = ap.parse_args()
+    out_jsonl, out_md = args.out / "icp_eval.jsonl", args.out / "icp_summary.md"
     if args.summary_only:
-        lines = (args.out / "icp_eval.jsonl").read_text(encoding="utf-8").splitlines()
-        rows = [json.loads(x) for x in lines]
-        (args.out / "icp_summary.md").write_text(summarize(rows, args), encoding="utf-8")
-        print((args.out / "icp_summary.md").read_text(encoding="utf-8"))
+        rows = [json.loads(x) for x in out_jsonl.read_text(encoding="utf-8").splitlines()]
+        out_md.write_text(summarize(rows, TITLE), encoding="utf-8")
+        print(out_md.read_text(encoding="utf-8"))
         return
 
-    cfg = SceneConfig.from_yaml(args.config, root=ROOT)
-    scene = PoseGraspScene(cfg)
-    renderer = RGBDRenderer(scene)
-    models, diam = {}, {}
-    for n in cfg.objects:
-        v, f = pc.load_obj_mesh(ycb.mesh_dir(cfg.ycb_root, n) / "textured.obj")
-        models[n] = pc.sample_surface(v, f, MODEL_POINTS, seed=0)
-        diam[n] = pc.diameter(models[n])
+    from cv_physical_ai.pose_grasp.render import backproject
 
+    cfg = load_config(args)
+    models, diam = load_metric_models(cfg.ycb_root, cfg.objects)
     args.out.mkdir(parents=True, exist_ok=True)
     rows, t0 = [], time.time()
-    for seed in range(*args.seeds):
-        active = scene.reset(seed)
-        frame = renderer.render()
+    for seed, frame in iter_frames(args, cfg):
         for sigma in args.noise_mm:
-            depth = add_depth_noise(frame.depth, sigma, np.random.default_rng(seed))
-            for k, obj in enumerate(active, start=1):
-                obs = backproject(depth, frame.K, frame.mask == k)
+            depth = add_depth_noise(frame["depth"], sigma, seed)
+            for o in frame["objects"]:
+                name = o["name"]
+                obs = backproject(depth, frame["K"], frame["mask"] == o["mask_id"])
                 obs = pc.remove_outliers(pc.voxel_downsample(obs, VOXEL))
                 t = time.time()
-                res = icp.estimate_pose(obs, models[obj.name], frame.T_world_cam)
-                gt, est, m = frame.T_cam_obj[obj.name], res.T_cam_obj, models[obj.name]
-                adds = metrics.add_s(m, gt, est)
+                res = icp.estimate_pose(obs, models[name], frame["T_world_cam"])
+                elapsed = time.time() - t
                 rows.append({
-                    "seed": seed, "noise_mm": sigma, "object": obj.name,
-                    "visible_px": frame.visible_px[obj.name], "obs_points": len(obs),
-                    "rot_err_deg": metrics.rotation_error_deg(gt, est),
-                    "center_err_mm": metrics.center_error_mm(m, gt, est),
-                    "add_mm": metrics.add(m, gt, est) * 1000, "adds_mm": adds * 1000,
-                    "diameter_mm": diam[obj.name] * 1000,
-                    "adds_pass": metrics.adds_pass(adds, diam[obj.name]),
+                    "method": "icp", "seed": seed, "noise_mm": sigma, "object": name,
+                    "visible_px": o["visible_px"], "obs_points": len(obs),
+                    **score(models[name], diam[name], o["T_cam_obj"], res.T_cam_obj),
                     "icp_inlier_ratio": res.inlier_ratio, "icp_rmse_mm": res.rmse * 1000,
-                    "time_s": time.time() - t,
+                    "time_s": elapsed,
+                    "T_est": res.T_cam_obj.tolist(),  # 그림(겹쳐 그리기)용
                 })
         print(f"seed {seed} 완료 ({time.time() - t0:.0f} s)", flush=True)
-    renderer.close()
 
-    with open(args.out / "icp_eval.jsonl", "w", encoding="utf-8") as f:
+    with open(out_jsonl, "w", encoding="utf-8") as f:
         f.writelines(json.dumps(r, ensure_ascii=False) + "\n" for r in rows)
-    (args.out / "icp_summary.md").write_text(summarize(rows, args), encoding="utf-8")
-    print((args.out / "icp_summary.md").read_text(encoding="utf-8"))
+    out_md.write_text(summarize(rows, TITLE), encoding="utf-8")
+    print(out_md.read_text(encoding="utf-8"))
 
 
-def summarize(rows, args) -> str:
-    lines = [f"# ICP 기준선 결과 (시드 {args.seeds[0]}~{args.seeds[1] - 1}, 정답 마스크, 5 mm 다운샘플)", "",
-             "ADD-S 통과 = 물체 지름의 10% 미만. 회전 오차·중심 오차는 중앙값.", "",
-             ("| 물체 | 노이즈 σ (mm) | N | ADD-S 통과율 | ADD-S 중앙값 (mm) | 회전 오차 중앙값 (deg) "
-             "| 회전 오차 10도 초과 | 중심 오차 중앙값 (mm) |"),
-             "| --- | --- | --- | --- | --- | --- | --- | --- |"]
-    g = defaultdict(list)
-    for r in rows:
-        g[(r["object"], r["noise_mm"])].append(r)
-        g[("전체", r["noise_mm"])].append(r)
-    for (name, sigma), rs in sorted(g.items(), key=lambda kv: (kv[0][0] == "전체", kv[0][0], kv[0][1])):
-        p = np.mean([r["adds_pass"] for r in rs]) * 100
-        a, rot, cen = (np.median([r[k] for r in rs]) for k in ("adds_mm", "rot_err_deg", "center_err_mm"))
-        big = np.mean([r["rot_err_deg"] > 10 for r in rs]) * 100
-        lines.append(f"| {name} | {sigma:g} | {len(rs)} | {p:.0f}% | {a:.1f} | {rot:.1f} | {big:.0f}% "
-                     f"| {cen:.1f} |")
-    return "\n".join(lines) + "\n"
+def load_config(args):
+    from cv_physical_ai.pose_grasp.scene import SceneConfig
+
+    return SceneConfig.from_yaml(args.config, root=ROOT)
+
+
+def iter_frames(args, cfg):
+    """(시드, 장면 dict)를 차례로 준다. --scenes가 있으면 파일에서, 없으면 MuJoCo로 바로 렌더링."""
+    if args.scenes is not None:
+        from cv_physical_ai.pose_grasp.dataset import load_frame
+
+        for seed in range(*args.seeds):
+            yield seed, load_frame(args.scenes / f"seed_{seed:04d}")
+        return
+    from cv_physical_ai.pose_grasp.render import RGBDRenderer
+    from cv_physical_ai.pose_grasp.scene import PoseGraspScene
+
+    scene = PoseGraspScene(cfg)
+    renderer = RGBDRenderer(scene)
+    for seed in range(*args.seeds):
+        active = scene.reset(seed)
+        f = renderer.render()
+        yield seed, {
+            "depth": f.depth, "K": f.K, "mask": f.mask, "T_world_cam": f.T_world_cam,
+            "objects": [{"mask_id": k, "name": o.name, "T_cam_obj": f.T_cam_obj[o.name],
+                         "visible_px": f.visible_px[o.name]} for k, o in enumerate(active, start=1)],
+        }
+    renderer.close()
 
 
 if __name__ == "__main__":

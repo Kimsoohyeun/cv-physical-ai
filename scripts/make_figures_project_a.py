@@ -4,6 +4,8 @@
 - week1_scene_seed0.png: 시드 0 장면 RGB
 - week2_depth_mask.png:  RGB / depth(픽셀값 = 거리 m) / 머그 마스크
 - week2_icp_topdown.png: 위에서 본 머그. 관측 점(빨강)과 CAD 모델(파랑), ICP 전후
+- week3_foundationpose_idea.png: FoundationPose 3단계(가설 → 다듬기 → 점수) 설명 그림.
+  우리 렌더러로 머그를 여러 자세로 그린 "설명용"이며 실제 FoundationPose 출력이 아니다.
 """
 from pathlib import Path
 
@@ -81,8 +83,73 @@ def main():
     plt.tight_layout()
     plt.savefig(OUT / "week2_icp_topdown.png", dpi=90)
     plt.close(fig)
+    fig_foundationpose_idea(scene, r, active, f, k)
     r.close()
     print("saved", sorted(p.name for p in OUT.glob("*.png")))
+
+
+def fig_foundationpose_idea(scene, r, active, f, k):
+    import mujoco
+    from scipy.spatial.transform import Rotation
+
+    mug = active[k - 1]
+    v, u = np.nonzero(f.mask == k)
+    pad = 30
+    v0, v1, u0, u1 = max(v.min() - pad, 0), v.max() + pad, max(u.min() - pad, 0), u.max() + pad
+    a = scene._free_qpos_adr(mug)
+    q0 = scene.data.qpos.copy()
+    d, m = scene.data, scene.model
+
+    def render_mug(rot=None):
+        """머그만 남기고, 머그를 질량 중심 기준으로 rot만큼 더 돌려서 그린다."""
+        d.qpos[:] = q0
+        for i, o in enumerate(o for o in active if o is not mug):
+            b = scene._free_qpos_adr(o)
+            d.qpos[b:b + 3] = [20 + i, 20, -5]
+        mujoco.mj_forward(m, d)
+        if rot is not None:
+            c, p = d.xipos[mug.body_id].copy(), d.qpos[a:a + 3].copy()
+            g = Rotation.from_quat(d.qpos[a + 3:a + 7][[1, 2, 3, 0]])
+            d.qpos[a + 3:a + 7] = (rot * g).as_quat()[[3, 0, 1, 2]]
+            d.qpos[a:a + 3] = c + rot.apply(p - c)
+            mujoco.mj_forward(m, d)
+        return r.render().rgb[v0:v1, u0:u1]
+
+    rng = np.random.default_rng(3)
+    hyps = [Rotation.random(random_state=int(rng.integers(1_000_000))) for _ in range(6)]
+    near = Rotation.from_rotvec(rng.normal(size=3) * 0.12)
+    fig = plt.figure(figsize=(15, 6.2))
+    gs = fig.add_gridspec(2, 7)
+    ax = fig.add_subplot(gs[:, 0])
+    ax.imshow(f.rgb[v0:v1, u0:u1])
+    ax.set_title("input: real RGB-D\n(+ mask, CAD, K)")
+    ax.axis("off")
+    for i, h in enumerate(hyps):
+        ax = fig.add_subplot(gs[0, i + 1])
+        ax.imshow(render_mug(h))
+        ax.set_title(f"1) hypothesis {i + 1}\n(rendered CAD)", fontsize=9)
+        ax.axis("off")
+    steps = [(near, "2) refine: compare\nwith input, nudge"),
+             (Rotation.from_rotvec(near.as_rotvec() * 0.3), "2) refine: closer"),
+             (None, "2) refine: matches")]
+    for i, (rot, title) in enumerate(steps):
+        ax = fig.add_subplot(gs[1, i + 1])
+        ax.imshow(render_mug(rot))
+        ax.set_title(title, fontsize=9)
+        ax.axis("off")
+    ax = fig.add_subplot(gs[1, 4:])
+    ax.axis("off")
+    ax.text(0, 0.75, "3) score: rank all refined hypotheses,\n    keep the best one -> T_cam_obj", fontsize=12)
+    ax.text(0, 0.35, "ICP: depth shape only, starts from\n'standing upright' guesses\n"
+            "FoundationPose: RGB + depth, hundreds of\nguesses in every direction, learned refine",
+            fontsize=10, color="dimgray")
+    plt.suptitle("How FoundationPose works (illustration made with our MuJoCo renderer, "
+                 "not real FoundationPose output)", fontsize=11)
+    plt.tight_layout()
+    plt.savefig(OUT / "week3_foundationpose_idea.png", dpi=90)
+    plt.close(fig)
+    d.qpos[:] = q0
+    mujoco.mj_forward(m, d)
 
 
 if __name__ == "__main__":

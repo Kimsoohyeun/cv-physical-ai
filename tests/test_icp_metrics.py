@@ -72,3 +72,14 @@ def test_upright_inits_count_and_orthonormal():
     assert len(inits) == 12
     for T in inits:
         np.testing.assert_allclose(T[:3, :3] @ T[:3, :3].T, np.eye(3), atol=1e-12)
+
+
+def test_rotation_error_sym_ignores_spin_about_can_axis():
+    T_gt = make_T(np.eye(3), [0.1, 0.0, 0.6])
+    c, s = np.cos(np.radians(70)), np.sin(np.radians(70))
+    spin_z = make_T(np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]]), [0.1, 0.0, 0.6])
+    tilt_x = make_T(np.array([[1, 0, 0], [0, c, -s], [0, s, c]]), [0.1, 0.0, 0.6])
+    assert metrics.rotation_error_deg(T_gt, spin_z) > 69
+    assert metrics.rotation_error_sym_deg("005_tomato_soup_can", T_gt, spin_z) < 1e-4
+    assert abs(metrics.rotation_error_sym_deg("005_tomato_soup_can", T_gt, tilt_x) - 70) < 1e-4
+    assert abs(metrics.rotation_error_sym_deg("025_mug", T_gt, spin_z) - 70) < 1e-4
