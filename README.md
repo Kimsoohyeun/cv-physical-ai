@@ -3,6 +3,7 @@
 > 컴퓨터 비전 + 피지컬 AI 포트폴리오 · Computer Vision & Physical AI Portfolio
 
 카메라로 세상을 보고(perception), 그 정보로 로봇이 행동하도록(action) 만드는 과정을 직접 구현한 프로젝트 모음입니다.
+모든 실험은 같은 장면·같은 채점 코드로 여러 방법을 비교하고, 수치와 그림으로 결과를 남깁니다.
 
 ## 👤 About
 - 이름: 김수현
@@ -14,43 +15,71 @@
 
 | # | 프로젝트 | 핵심 기술 | 상태 | 링크 |
 |---|----------|-----------|------|------|
-| 1 | (예) 객체 검출 + 6D 자세 추정 | YOLO, PnP, OpenCV | 계획 | `projects/01-...` |
-| 2 | (예) 시뮬레이션 로봇 팔 Pick & Place | PyBullet / MuJoCo, 비전 기반 grasp | 계획 | `projects/02-...` |
-| 3 | (예) 모방학습 / VLA 정책 실험 | LeRobot, PyTorch | 계획 | `projects/03-...` |
+| A | RGB-D 6D 포즈 추정 → 파지 포즈 → MuJoCo에서 Franka로 잡기 검증 | MuJoCo, YCB, ICP(직접 구현), FoundationPose, Docker/WSL GPU | **진행 중** (1~3주차 완료, 4주차 잡기 실험 예정) | [README](src/cv_physical_ai/pose_grasp/README.md) |
+| B | 깊이 카메라 기반 보행 강화학습 (teacher → student 증류, sim2sim) | Isaac Lab, PPO, ONNX | 계획 | – |
+| C | Real2Sim: 휴대폰 영상 → 3D 가우시안 스플래팅 → 3D 장면 그래프 → 시뮬레이터 자산 | gsplat, open-vocabulary 인식, MJCF/USD | 계획 | – |
 
-각 프로젝트 폴더에는 문제 정의, 접근 방법, 결과(수치 + 영상/GIF), 회고를 담은 README가 들어갑니다.
+### A. 지금까지의 결과 (3주차)
+같은 100개 장면(물체 300개)에서 두 가지 6D 포즈 추정 방법을 같은 기준으로 채점했습니다.
+
+![ICP vs FoundationPose](docs/images/project_a/week3_compare_seed0092.png)
+
+| 방법 | 회전이 10도 넘게 틀린 비율 (대칭 고려, 깊이 노이즈 0 / 2 / 5 mm) | 표면 맞춤 통과율 (ADD-S) | 물체 1개당 시간 |
+| --- | --- | --- | --- |
+| ICP (직접 구현, CPU) | 18 / 20 / 28% | 98~99% | 0.3~0.5 s |
+| FoundationPose (GPU, RTX 4070 Laptop) | 1 / 1 / 1% | 100% | 2.9 s |
+
+- 깊이 모양만 보는 ICP는 머스터드 병의 앞뒤처럼 모양이 비슷한 자세를 구분하지 못합니다. RGB 무늬까지 비교하는 FoundationPose는 회전 오류를 1%로 줄였고, 깊이 노이즈에도 거의 흔들리지 않았습니다. 대신 8~9배 느립니다.
+- 다음 단계(4주차): 이 회전 오차 차이가 **실제 잡기 성공률**에서 얼마나 차이 나는지 MuJoCo에서 확인합니다.
+- 자세한 표와 그림: [프로젝트 A README](src/cv_physical_ai/pose_grasp/README.md), 원자료: [`results/project_a/`](results/project_a/)
+
+| 주차 | 내용 | 상태 |
+| --- | --- | --- |
+| 1 | MuJoCo 장면(책상 + Franka + YCB 6종) + RGB-D·마스크·정답 포즈 생성 | 완료 |
+| 2 | ICP 기준선 + 포즈 오차 지표(회전·중심·ADD/ADD-S) | 완료 |
+| 3 | FoundationPose를 같은 장면·같은 채점으로 비교 (노트북 GPU, Docker) | 완료 |
+| 4 | 추정 포즈로 파지 포즈 계산 + 100회 잡기 실험 (정답 / ICP / FoundationPose) | 예정 |
+| 5 | 정리·잡기 영상 | 예정 |
 
 ## 🧱 Repository Structure
 ```
 .
-├── src/cv_physical_ai/          # 공용 파이썬 패키지
-│   ├── perception/   # 검출, 분할, 깊이, 자세 추정
-│   ├── robotics/     # 제어, 시뮬레이션, 정책
-│   └── utils/        # 시드 고정, 시각화, 로깅
-├── projects/         # 프로젝트별 코드와 README
-├── notebooks/        # 실험·분석 노트북
-├── configs/          # 실험 설정 파일
-├── scripts/          # 학습·평가 실행 스크립트
-├── data/             # 로컬 데이터 (git 제외)
-├── docs/             # 그림, 결과 자료
-└── tests/            # 단위 테스트
+├── src/cv_physical_ai/
+│   ├── pose_grasp/   # 프로젝트 A: 장면, 렌더링, 점군, ICP, 지표, 평가 (README 포함)
+│   ├── perception/   # (공용, 예정)
+│   ├── robotics/     # (공용, 예정)
+│   └── utils/        # 시드 고정 등
+├── configs/          # 실험 설정 (pose_grasp_scene.yaml)
+├── scripts/          # 데이터 생성·평가·그림 스크립트
+├── results/          # 평가 결과 (jsonl 건별 기록 + 요약 표)
+├── docs/
+│   ├── images/       # 설명·결과 그림 (PNG, GIF)
+│   └── project_a/    # 절차서 (FoundationPose 노트북 실행)
+├── data/             # 로컬 데이터: 장면, YCB 모델 (git 제외)
+└── tests/            # 단위 테스트 (하드웨어·GPU 불필요)
 ```
 
 ## 🚀 Getting Started
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e ".[dev]"        # 딥러닝까지: pip install -e ".[dev,dl]"
-pytest
+pip install -e ".[dev]"
+git clone --depth 1 https://github.com/google-deepmind/mujoco_menagerie ext/mujoco_menagerie
+python scripts/download_ycb.py          # YCB 물체 모델 → data/ycb
+MUJOCO_GL=egl pytest -q
 ```
+프로젝트 A 전체 재현 순서(장면 생성 → ICP → FoundationPose → 그림)는 [프로젝트 A README](src/cv_physical_ai/pose_grasp/README.md)에 있습니다.
 
 ## 🛠 Tech Stack
-Python · PyTorch · OpenCV · NumPy · (추가 예정: ROS 2, MuJoCo/PyBullet, LeRobot)
+Python · NumPy · SciPy · MuJoCo · OpenCV · Matplotlib · PyTorch(FoundationPose) · Docker / WSL2 · pytest · ruff
+(예정: Isaac Lab, gsplat, ONNX)
 
 ## 📈 Roadmap
-- [ ] 프로젝트 1 완성 및 결과 영상 추가
-- [ ] 프로젝트 2 완성
-- [ ] 프로젝트 3 완성
+- [x] A 1~3주차: 장면·데이터 생성, ICP 기준선, FoundationPose 비교
+- [ ] A 4주차: 파지 포즈 + 잡기 100회 실험
+- [ ] A 5주차: 정리와 잡기 영상
+- [ ] C: Real2Sim (2027년 1월 말 시작 예정)
+- [ ] B: 깊이 카메라 보행 RL (2027년 3월 시작 예정)
 - [ ] 기술 블로그 정리 글 연결
 
 ## License
