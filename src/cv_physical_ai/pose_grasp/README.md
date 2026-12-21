@@ -9,7 +9,7 @@
 | 1 | 장면(책상 + Franka + YCB 6종, 시드 배치) + RGB-D·마스크·정답 포즈 저장 | 완료 (테스트 8개 통과) |
 | 2 | ICP 기준선 + 포즈 오차 지표(회전·중심·ADD/ADD-S) | 완료 (테스트 16개, 300건 × 노이즈 3조건) |
 | 3 | FoundationPose (같은 장면·같은 채점) | 완료 (노트북 RTX 4070 Laptop, 900건, [절차서](../../../docs/project_a/foundationpose_laptop.md)) |
-| 4 | 파지 포즈 + 100회 잡기 실험 | 예정 |
+| 4 | 파지 포즈 + 잡기 실험 (정답 / ICP / FoundationPose) | 완료 (965회 잡기, CPU 약 5분) |
 | 5 | 정리·영상 | 예정 |
 
 ![시드 0 장면](../../../docs/images/project_a/week1_scene_seed0.png)
@@ -73,6 +73,50 @@ GPU가 필요해서 노트북 Docker 컨테이너에서 `scripts/eval_foundation
   센다 (`metrics.rotation_error_sym_deg`). 이렇게 세면 ICP의 캔 오류는 0%가 되고, 남는 오류는 대부분 머스터드 앞뒤 뒤집힘이다.
 - ADD-S 중앙값·중심 오차는 두 방법이 비슷하다 (1~2 mm). 차이는 "방향"에서 난다 → 4주차에 잡기 성공률로 확인.
 - FoundationPose 실패 7건은 모두 머스터드 병의 앞뒤 뒤집힘(약 180도)이다 (예: 위 그림 시드 92 오른쪽).
+
+## 4주차 결과: 추정 자세로 실제로 잡기
+![4주차 흐름](../../../docs/images/project_a/week4_grasp_idea.png)
+![ICP vs FoundationPose 잡기](../../../docs/images/project_a/week4_grasp_icp_vs_fp.gif)
+
+방법 (`grasp.py`, `execute.py`, `scripts/eval_grasp.py`)
+- **잡을 자리 (T_obj_grasp):** CAD 메시에서 물체 좌표축 6방향마다, 끝면에서 3 cm 들어간 단면의 폭이 75 mm 이하인 축으로
+  닫는 후보를 만든다. 실행할 때는 추정 자세로 로봇 기준으로 옮겨(`T_base_grasp = T_base_cam · T_cam_obj · T_obj_grasp`)
+  위에서 내려가는(기울기 ≤ 40°) 후보만 쓴다.
+- **팔 움직임:** 감쇠 최소제곱 역기구학(IK)으로 경유점(15 cm 위) → 접근 전(10 cm 위) → 잡기 → 들기(15 cm) 관절 각도를 구하고,
+  실행 전에 경로가 책상·이웃 물체와 겹치는지 검사한다(깊이 영상으로 장애물을 보는 단계에 해당).
+- **판정:** 들어 올리고 1초 뒤 물체가 10 cm 이상 올라가 있으면 성공.
+- **물리 설정:** 잡는 동안만 YCB 실제 질량과 실물 Franka에 가까운 파지력(그리퍼 kp 2000)을 쓰고, 끝나면 되돌린다
+  (장면 배치가 3주차와 똑같이 재현되도록).
+- **제외한 물체:** 머그(MuJoCo가 볼록 껍질로 충돌을 계산해 속이 찬 9 cm 덩어리가 됨, 그리퍼 최대 8 cm)와
+  머스터드(위에서는 기울어진 뚜껑만 잡혀 정답 자세로도 빠짐). 그래서 4종, 193개 물체 × 5조건.
+
+| 조건 | 깊이 노이즈 | 잡기 성공률 | 헛잡음 | 경로 막힘 | 잡을 자리 없음 |
+| --- | --- | --- | --- | --- | --- |
+| 정답 자세 | - | **96%** | 2 | 6 | 0 |
+| ICP | 0 / 5 mm | **93 / 93%** | 4 / 5 | 7 / 7 | 2 / 2 |
+| FoundationPose | 0 / 5 mm | **96 / 96%** | 1 / 1 | 6 / 6 | 0 / 0 |
+
+![조건별 성공률](../../../docs/images/project_a/week4_grasp_success.png)
+![회전 오차 대 성공](../../../docs/images/project_a/week4_rot_error_vs_success.png)
+
+표 전체: [`results/project_a/grasp_summary.md`](../../../results/project_a/grasp_summary.md), 건별 기록: `grasp_eval.jsonl`.
+
+읽는 법
+- **FoundationPose 자세로 잡으면 정답 자세로 잡을 때와 성공률이 같다(96%).** 정답 자세로 성공한 물체 중 FoundationPose 자세로
+  실패한 경우가 한 건도 없다. 남은 4%는 잡기 계획 쪽 한계(이웃 물체에 막힌 경로, 캔 헛잡음)다.
+- **ICP는 93%로 3%p 낮다.** 정답 자세로는 잡혔는데 ICP 자세로 실패한 14건(노이즈 0·5 mm 합계)은 2주차에 찾은 ICP 약점과 겹친다: 크래커 상자
+  (시드 2, 11, 17, 29, 53, 대부분 넘어져 누운 장면)와 많이 가려진 물체(시드 27 설탕 상자, 46 햄 캔, 5 햄 캔).
+- **회전 오차가 크다고 늘 실패하지는 않는다.** 대칭 고려 회전 오차 90° 이상인 추정 63건 중 83%가 성공했다. 대부분 상자가
+  180° 뒤집힌 경우라, 평행 그리퍼의 두 손가락에게는 같은 모양이기 때문이다. 3주차의 "회전 10° 초과 18~28%"가
+  잡기 실패 18~28%로 이어지지 않는 이유다. → 포즈 정확도 지표만 보면 로봇 작업에 미치는 영향을 과대평가할 수 있다.
+- **한계:** ICP가 가장 많이 틀린 머스터드(앞뒤 뒤집힘)는 잡기 실험에서 빠졌다. 옆에서 잡기나 볼록 분해 충돌 모양을 넣으면
+  다시 넣을 수 있다. 마스크는 여전히 정답 마스크다.
+
+```bash
+MUJOCO_GL=egl python scripts/eval_grasp.py --seeds 0 100          # CPU 약 5분, 이어서 돌리기 가능
+MUJOCO_GL=egl python scripts/make_figures_week4.py                # 성공률 그림 + 잡기 GIF
+python scripts/make_figure_week4_idea.py --scenes data/pose_scenes  # 4주차 설명 그림
+```
 
 ## 노트북에서 돌리기 (Ubuntu / WSL, GPU 불필요)
 ```bash
