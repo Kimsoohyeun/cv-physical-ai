@@ -11,7 +11,7 @@
 - 이름: 김수현
 - 관심 분야: 컴퓨터 비전, 로봇 인지(robot perception), 피지컬 AI
 - 주 언어: Python
-- 연락처: (이메일 / LinkedIn / 블로그 추가)
+- 연락처: gkgk133@naver.com
 
 ## 🗂 Projects
 
