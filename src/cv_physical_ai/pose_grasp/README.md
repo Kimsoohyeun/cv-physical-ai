@@ -1,7 +1,51 @@
-# 프로젝트 A: RGB-D 6D 포즈 + 파지 포즈 → MuJoCo 파지 검증
+# 프로젝트 A: RGB-D 6D 포즈 추정 → 로봇 잡기 검증 (MuJoCo)
 
-카메라 RGB-D → 물체 마스크 → 6D 포즈 추정(ICP / FoundationPose) → 파지 포즈 → Franka로 잡기 → 성공 판정.
-같은 100개 시드 장면에서 정답 포즈 / ICP / FoundationPose 세 조건의 포즈 오차와 잡기 성공률을 비교한다.
+> **질문:** 6D 포즈 추정이 "더 정확하다"는 것이, 로봇이 물체를 **실제로 잡는 데** 얼마나 차이를 만드는가?
+
+![전체 흐름](../../../docs/images/project_a/project_a_overview.png)
+
+![네 물체 잡기](../../../docs/images/project_a/project_a_grasps.gif)
+
+전체 영상 (43초, 카메라 입력 → 자세 추정 → 잡기): [`project_a_demo.mp4`](../../../docs/images/project_a/project_a_demo.mp4)
+
+## 한눈에 보기
+- **무엇을:** 책상 위에 무작위로 놓인 YCB 물체 3개를 RGB-D 카메라로 보고, 6D 자세(위치 + 방향)를 추정한 뒤,
+  그 자세로 Franka 팔이 물체를 집어 든다. 같은 100개 장면에서 **정답 자세 / ICP(직접 구현) / FoundationPose(최신 모델)**
+  세 가지를 같은 채점 코드로 비교했다.
+- **결과:**
+
+  | | ICP (직접 구현, CPU) | FoundationPose (GPU) | 정답 자세 |
+  | --- | --- | --- | --- |
+  | 회전 10° 넘게 틀림 (대칭 고려, 노이즈 0 / 5 mm) | 18 / 28% | 1 / 1% | - |
+  | 물체 1개 추정 시간 | 0.3~0.5 s | 2.9 s | - |
+  | **잡기 성공률** (물체 193개, 노이즈 0 / 5 mm) | **93 / 93%** | **96 / 96%** | **96%** |
+
+- **발견:**
+  1. FoundationPose로 잡으면 정답 자세와 성공률이 같다. 깊이 노이즈 5 mm에도 흔들리지 않는다.
+  2. ICP의 회전 오류(18~28%)가 잡기 실패(3%p 차이)로 그대로 이어지지 않는다. 큰 회전 오류의 대부분이 상자의 180° 뒤집힘이고,
+     평행 그리퍼에게는 같은 모양이라 회전이 90° 넘게 틀린 추정의 83%도 잡혔다.
+     **포즈 정확도 지표만 보면 로봇 작업에 주는 영향을 과대평가할 수 있다.**
+  3. ICP가 실제로 잡기를 망친 경우는 넘어진 상자(“서 있다” 초기값 가정이 깨짐)와 많이 가려진 물체였다.
+- **직접 만든 것:** MuJoCo 장면·RGB-D 렌더링(OpenCV 카메라 규칙), 점군 역투영, 점-점 ICP(Kabsch SVD),
+  포즈 지표(ADD/ADD-S, 대칭 고려 회전 오차), CAD 기반 파지 후보, 감쇠 최소제곱 IK, 경로 충돌 검사, 잡기 판정, 평가·그림 스크립트,
+  테스트 28개. FoundationPose는 공식 모델을 노트북 GPU(RTX 4070 Laptop, Docker/WSL)에서 돌려 같은 장면에 붙였다.
+- **기술:** Python, NumPy/SciPy, MuJoCo, FoundationPose(PyTorch), Docker/WSL2, pytest, ruff
+
+## 배운 점 (면접에서 이야기할 부분)
+- **좌표 변환이 전부다.** `T_base_grasp = T_base_cam · T_cam_obj · T_obj_grasp` 한 줄에 카메라 규칙(OpenCV vs MuJoCo),
+  YCB 메시 원점, 그리퍼 TCP 오프셋이 다 들어 있다. 각각을 테스트로 고정해 두니 뒤 단계가 흔들리지 않았다.
+- **지표는 목적에 맞게.** ADD-S는 대칭을 봐주어 98%가 통과하지만 회전은 25%가 틀렸고, 반대로 회전 오류의 상당수는
+  잡기에는 무해했다. "어떤 숫자가 로봇 작업 성공을 예측하는가"를 실험으로 확인하는 것이 중요했다.
+- **시뮬레이터의 함정.** 충돌은 메시의 볼록 껍질로 계산된다(머그가 속이 찬 덩어리가 됨), 바닥 평면 아래 치워 둔 물체가
+  튀어 올라 시뮬레이션이 터진다, menagerie 그리퍼는 쥐는 힘이 약 3 N뿐이다. 하나씩 원인을 찾아 고쳤다.
+- **같은 조건 비교.** 장면을 파일로 저장해 노트북(GPU)과 클라우드(CPU)가 같은 입력을 쓰게 했고, 4주차에 같은 시드로
+  다시 만든 장면이 저장된 정답 자세와 일치하는지 확인했다. 잡기용 물리 설정은 잡는 동안만 바꾸고 되돌린다(테스트로 확인).
+
+## 한계와 다음 단계
+- 마스크는 정답 마스크다 → SAM 2 같은 분할 모델로 바꾸면 실제 파이프라인에 가까워진다 (노트북 GPU 필요).
+- 잡기 실험은 위에서 잡기만, 물체 4종(머그·머스터드 제외) → 볼록 분해 충돌(CoACD)과 옆에서 잡기를 넣으면 6종 모두 가능.
+- 시뮬레이션만 했다 → Orbbec Astra S와 실물 팔로 같은 채점을 하는 Sim-to-Real 비교가 다음 단계.
+- FoundationPose는 첫 프레임 등록(register)만 썼다. 연속 영상에서는 track 모드로 훨씬 빠르게 쓸 수 있다(미측정).
 
 ## 진행 상황
 | 주차 | 내용 | 상태 |
@@ -10,7 +54,7 @@
 | 2 | ICP 기준선 + 포즈 오차 지표(회전·중심·ADD/ADD-S) | 완료 (테스트 16개, 300건 × 노이즈 3조건) |
 | 3 | FoundationPose (같은 장면·같은 채점) | 완료 (노트북 RTX 4070 Laptop, 900건, [절차서](../../../docs/project_a/foundationpose_laptop.md)) |
 | 4 | 파지 포즈 + 잡기 실험 (정답 / ICP / FoundationPose) | 완료 (965회 잡기, CPU 약 5분) |
-| 5 | 정리·영상 | 예정 |
+| 5 | 정리·영상 (흐름 그림, 43초 영상, 잡기 GIF, 이 README) | 완료 |
 
 ![시드 0 장면](../../../docs/images/project_a/week1_scene_seed0.png)
 
@@ -116,6 +160,11 @@ GPU가 필요해서 노트북 Docker 컨테이너에서 `scripts/eval_foundation
 MUJOCO_GL=egl python scripts/eval_grasp.py --seeds 0 100          # CPU 약 5분, 이어서 돌리기 가능
 MUJOCO_GL=egl python scripts/make_figures_week4.py                # 성공률 그림 + 잡기 GIF
 python scripts/make_figure_week4_idea.py --scenes data/pose_scenes  # 4주차 설명 그림
+```
+
+## 영상·그림 다시 만들기
+```bash
+MUJOCO_GL=egl python scripts/make_video_project_a.py   # project_a_demo.mp4, project_a_grasps.gif, project_a_overview.png (CPU 약 4분, ffmpeg 필요)
 ```
 
 ## 노트북에서 돌리기 (Ubuntu / WSL, GPU 불필요)
