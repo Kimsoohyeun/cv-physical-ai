@@ -15,11 +15,15 @@
 
 | # | 프로젝트 | 핵심 기술 | 상태 | 링크 |
 |---|----------|-----------|------|------|
-| A | RGB-D 6D 포즈 추정 → 파지 포즈 → MuJoCo에서 Franka로 잡기 검증 | MuJoCo, YCB, ICP(직접 구현), FoundationPose, Docker/WSL GPU | **진행 중** (1~4주차 완료, 5주차 정리 예정) | [README](src/cv_physical_ai/pose_grasp/README.md) |
+| A | RGB-D 6D 포즈 추정 → 파지 포즈 → MuJoCo에서 Franka로 잡기 검증 | MuJoCo, YCB, ICP(직접 구현), FoundationPose, Docker/WSL GPU | **완료** (2026-12) | [README](src/cv_physical_ai/pose_grasp/README.md) |
 | B | 깊이 카메라 기반 보행 강화학습 (teacher → student 증류, sim2sim) | Isaac Lab, PPO, ONNX | 계획 | – |
 | C | Real2Sim: 휴대폰 영상 → 3D 가우시안 스플래팅 → 3D 장면 그래프 → 시뮬레이터 자산 | gsplat, open-vocabulary 인식, MJCF/USD | 계획 | – |
 
-### A. 지금까지의 결과 (3~4주차)
+### A. 결과 요약
+![프로젝트 A 흐름](docs/images/project_a/project_a_overview.png)
+
+전체 영상(43초): [`project_a_demo.mp4`](docs/images/project_a/project_a_demo.mp4)
+
 같은 100개 장면(물체 300개)에서 두 가지 6D 포즈 추정 방법을 같은 기준으로 채점했습니다.
 
 ![ICP vs FoundationPose](docs/images/project_a/week3_compare_seed0092.png)
@@ -50,7 +54,7 @@
 | 2 | ICP 기준선 + 포즈 오차 지표(회전·중심·ADD/ADD-S) | 완료 |
 | 3 | FoundationPose를 같은 장면·같은 채점으로 비교 (노트북 GPU, Docker) | 완료 |
 | 4 | 추정 포즈로 파지 포즈 계산 + 잡기 실험 (정답 / ICP / FoundationPose) | 완료 |
-| 5 | 정리·잡기 영상 | 예정 |
+| 5 | 정리·잡기 영상 | 완료 |
 
 ## 🧱 Repository Structure
 ```
@@ -88,7 +92,7 @@ Python · NumPy · SciPy · MuJoCo · OpenCV · Matplotlib · PyTorch(Foundation
 ## 📈 Roadmap
 - [x] A 1~3주차: 장면·데이터 생성, ICP 기준선, FoundationPose 비교
 - [x] A 4주차: 파지 포즈 + 잡기 실험 (965회)
-- [ ] A 5주차: 정리와 잡기 영상
+- [x] A 5주차: 정리와 잡기 영상
 - [ ] C: Real2Sim (2027년 1월 말 시작 예정)
 - [ ] B: 깊이 카메라 보행 RL (2027년 3월 시작 예정)
 - [ ] 기술 블로그 정리 글 연결
