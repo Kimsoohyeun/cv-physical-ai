@@ -1,6 +1,4 @@
-# cv-physical-ai
-
-> 컴퓨터 비전 + 피지컬 AI 포트폴리오 · Computer Vision & Physical AI Portfolio
+# rgbd-pose-grasp-mujoco
 
 카메라로 세상을 보고(perception), 그 정보로 로봇이 행동하도록(action) 만드는 과정을 직접 구현한 프로젝트 모음입니다.
 모든 실험은 **같은 장면·같은 채점 코드로 여러 방법을 비교**하고, 수치와 그림·영상으로 결과를 남깁니다.
@@ -89,7 +87,6 @@ MUJOCO_GL=egl pytest -q
 
 ## 🛠 Tech Stack
 Python · NumPy · SciPy · MuJoCo · OpenCV · Matplotlib · PyTorch(FoundationPose) · Docker / WSL2 · pytest · ruff
-(B·C에서 추가 예정: Isaac Lab, gsplat, ONNX)
 
 ## License
 MIT
