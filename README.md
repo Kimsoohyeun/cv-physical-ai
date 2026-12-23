@@ -1,7 +1,9 @@
 # rgbd-pose-grasp-mujoco
 
-카메라로 세상을 보고(perception), 그 정보로 로봇이 행동하도록(action) 만드는 과정을 직접 구현한 프로젝트 모음입니다.
-모든 실험은 **같은 장면·같은 채점 코드로 여러 방법을 비교**하고, 수치와 그림·영상으로 결과를 남깁니다.
+> RGB-D 카메라로 물체의 6D 자세를 추정하고, 그 자세로 MuJoCo의 Franka 팔이 물체를 잡는지 검증한 프로젝트
+
+카메라로 세상을 보고(perception), 그 정보로 로봇이 행동하도록(action) 만드는 과정을 직접 구현했습니다.
+**같은 장면·같은 채점 코드로 여러 방법을 비교**하고, 수치와 그림·영상으로 결과를 남겼습니다.
 
 ![프로젝트 A: 네 물체 잡기](docs/images/project_a/project_a_grasps.gif)
 
@@ -11,10 +13,16 @@
 - 주 언어: Python
 - 연락처: gkgk133@naver.com
 
-## 🗂 Projects
+## 🗂 포트폴리오의 다른 프로젝트
+이 저장소는 프로젝트 A 하나만 담습니다. 다른 프로젝트는 각각 별도 저장소로 올립니다.
 
 | # | 프로젝트 | 핵심 기술 | 상태 |
 |---|----------|-----------|------|
+| A | **RGB-D 6D 포즈 추정 → 로봇 잡기 검증 (이 저장소)** | MuJoCo, ICP(직접 구현), FoundationPose, IK, Docker/WSL GPU | ✅ 완료 (2026-12, 시뮬레이션) |
+| B | 깊이 카메라 기반 보행 강화학습 (teacher → student 증류, sim2sim) | Isaac Lab, PPO, ONNX | 계획 (별도 저장소) |
+| C | Real2Sim: 휴대폰 영상 → 3D 가우시안 스플래팅 → 장면 그래프 → 시뮬레이터 자산 | gsplat, open-vocabulary 인식, MJCF/USD | 진행 중 (별도 저장소) |
+
+---|----------|-----------|------|
 | A | [RGB-D 6D 포즈 추정 → 로봇 잡기 검증](src/cv_physical_ai/pose_grasp/README.md) | MuJoCo, ICP(직접 구현), FoundationPose, IK, Docker/WSL GPU | ✅ 완료 (2026-12, 시뮬레이션) |
 | B | 깊이 카메라 기반 보행 강화학습 (teacher → student 증류, sim2sim) | Isaac Lab, PPO, ONNX | 계획 (2027-03~) |
 | C | Real2Sim: 휴대폰 영상 → 3D 가우시안 스플래팅 → 장면 그래프 → 시뮬레이터 자산 | gsplat, open-vocabulary 인식, MJCF/USD | 계획 (2027-01~) |
